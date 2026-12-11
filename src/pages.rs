@@ -71,6 +71,8 @@ pub fn help() -> Html<String> {
         r#"<main class="inner" id="main">
         <h1>Search help</h1>
         <p>Enter one or more words. Results include every word in the title or summary.</p>
+        <p>Use double quotes to keep words together, as in <a href="/search?q=%22space+exploration%22">"space exploration"</a>. You can mix quoted phrases with other words. Close each phrase with a second double quote.</p>
+        <p>Copy the results URL to share your search. Use your browser's Back and Forward buttons to revisit earlier searches.</p>
         <p>If your search returns no results, try fewer words or browse the example searches on the homepage.</p>
         <p>This collection updates when a new version of Searchcraft is deployed.</p>
     </main>"#,
@@ -101,7 +103,7 @@ fn search_form(query: &str, error: Option<&str>) -> String {
         r#"<form role="search" action="/search" method="get">
         <label class="visually-hidden" for="query">Search the collection</label>
         <div class="search-box">
-            <input id="query" type="search" name="q" value="{}" placeholder="What are you looking for?" required{invalid}>
+            <input id="query" type="search" name="q" value="{}" placeholder="What are you looking for?" autocomplete="off" required{invalid}>
             <button class="clear" type="button" aria-label="Clear search" hidden>×</button>
             <button class="submit" type="submit">Search</button>
         </div>

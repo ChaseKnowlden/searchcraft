@@ -10,7 +10,12 @@ if (input && clear) {
     };
 
     input.addEventListener("input", update);
-    window.addEventListener("pageshow", update);
+    window.addEventListener("pageshow", (event) => {
+        if (event.persisted) {
+            input.value = input.defaultValue;
+        }
+        update();
+    });
     clear.addEventListener("click", () => {
         input.value = "";
         update();

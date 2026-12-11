@@ -5,18 +5,11 @@ use std::{env, error::Error, io, net::SocketAddr};
 
 use axum::{
     Router,
-    extract::Query,
+    extract::RawQuery,
     http::{StatusCode, header},
-    response::Html,
+    response::{IntoResponse, Redirect, Response},
     routing::get,
 };
-use serde::Deserialize;
-
-#[derive(Deserialize)]
-struct SearchParams {
-    #[serde(default)]
-    q: String,
-}
 
 fn app() -> Router {
     Router::new()
@@ -44,23 +37,41 @@ fn app() -> Router {
         )
 }
 
-async fn search(Query(params): Query<SearchParams>) -> (StatusCode, Html<String>) {
-    let query = params.q.trim();
+async fn search(RawQuery(raw_query): RawQuery) -> Response {
+    let raw_query = raw_query.as_deref().unwrap_or_default();
+    let query = form_urlencoded::parse(raw_query.as_bytes())
+        .find_map(|(key, value)| (key == "q").then_some(value))
+        .unwrap_or_default();
+    let query = query.trim();
     if query.is_empty() {
         return (
             StatusCode::BAD_REQUEST,
             pages::home("", Some("Enter a search term.")),
-        );
+        )
+            .into_response();
     }
 
     if query.chars().count() > 200 {
         return (
             StatusCode::BAD_REQUEST,
             pages::home("", Some("Use 200 characters or fewer.")),
-        );
+        )
+            .into_response();
     }
 
-    (StatusCode::OK, pages::results(query, &search::find(query)))
+    let canonical = form_urlencoded::Serializer::new(String::new())
+        .append_pair("q", query)
+        .finish();
+    if raw_query != canonical {
+        return Redirect::to(&format!("/search?{canonical}")).into_response();
+    }
+
+    match search::find(query) {
+        Ok(documents) => pages::results(query, &documents).into_response(),
+        Err(message) => {
+            (StatusCode::BAD_REQUEST, pages::home(query, Some(message))).into_response()
+        }
+    }
 }
 
 #[tokio::main]
@@ -83,4 +94,39 @@ async fn main() -> Result<(), Box<dyn Error>> {
     );
     axum::serve(listener, app()).await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::to_bytes;
+
+    #[tokio::test]
+    async fn canonical_url_round_trips_quotes_unicode_and_plus() {
+        let response = search(RawQuery(Some(
+            "ignored=1&q=%20%22Qu%C3%A9bec%20city%22%20%2B%20guide%20&q=rust".into(),
+        )))
+        .await;
+        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        let location = response.headers()[header::LOCATION].to_str().unwrap();
+        assert_eq!(location, "/search?q=%22Qu%C3%A9bec+city%22+%2B+guide");
+
+        let response = search(RawQuery(Some(location.split_once('?').unwrap().1.into()))).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        let html = std::str::from_utf8(&body).unwrap();
+        assert!(html.contains("value=\"&quot;Québec city&quot; + guide\""));
+        assert!(html.contains("https://www.quebec-cite.com/en"));
+    }
+
+    #[tokio::test]
+    async fn query_limit_counts_unicode_scalar_values_after_trimming() {
+        for (length, expected) in [(200, StatusCode::OK), (201, StatusCode::BAD_REQUEST)] {
+            let query = "é".repeat(length);
+            let encoded = form_urlencoded::Serializer::new(String::new())
+                .append_pair("q", &query)
+                .finish();
+            assert_eq!(search(RawQuery(Some(encoded))).await.status(), expected);
+        }
+    }
 }
