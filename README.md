@@ -29,6 +29,12 @@ Searchcraft trims surrounding whitespace, keeps the first `q` value, and redirec
 
 Quoted words must appear consecutively and in order within one title or summary. Unquoted words can match either field. Word matching is case-insensitive and treats punctuation as a word boundary. Unmatched or empty quotes return a message with the query ready to edit. The server accepts up to 200 Unicode scalar values after trimming.
 
+## Autocomplete
+
+Type at least two letters or digits to see suggestions. Use the Up and Down arrows to move through them, Enter to search the highlighted suggestion, or Escape to dismiss the list and keep typing. You can also select an option with a mouse or touch. Enter with no highlighted option submits what you typed.
+
+`GET /suggest?q=...` returns up to five unique titles from the curated seed corpus. Title prefixes rank ahead of matches that start later in the title. The endpoint accepts up to 80 Unicode scalar values and skips quoted queries. Suggestions change when the seed corpus is rebuilt. No search history feeds this list, and the endpoint sends `Cache-Control: no-store`.
+
 ## Checks
 
 ```sh

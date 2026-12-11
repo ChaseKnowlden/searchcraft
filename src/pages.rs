@@ -102,10 +102,13 @@ fn search_form(query: &str, error: Option<&str>) -> String {
     format!(
         r#"<form role="search" action="/search" method="get">
         <label class="visually-hidden" for="query">Search the collection</label>
-        <div class="search-box">
+        <div class="search-field">
+          <div class="search-box">
             <input id="query" type="search" name="q" value="{}" placeholder="What are you looking for?" autocomplete="off" required{invalid}>
             <button class="clear" type="button" aria-label="Clear search" hidden>×</button>
             <button class="submit" type="submit">Search</button>
+          </div>
+          <ul id="suggestions" class="suggestions" role="listbox" aria-label="Search suggestions" hidden></ul>
         </div>
         {message}
     </form>"#,

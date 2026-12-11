@@ -30,13 +30,12 @@ pub fn find(query: &str) -> Result<Vec<Document<'static>>, &'static str> {
 
     let mut urls = HashSet::new();
     let mut matches = Vec::new();
-    for line in include_str!("../data/documents.tsv").lines() {
-        let mut fields = line.splitn(3, '\t');
-        let (Some(url), Some(title), Some(summary)) = (fields.next(), fields.next(), fields.next())
-        else {
-            continue;
-        };
-
+    for document in seed_documents() {
+        let Document {
+            title,
+            url,
+            summary,
+        } = document;
         if !urls.insert(url) {
             continue;
         }
@@ -60,19 +59,68 @@ pub fn find(query: &str) -> Result<Vec<Document<'static>>, &'static str> {
                 .iter()
                 .filter(|phrase| contains_phrase(&title_words, phrase))
                 .count();
-            matches.push((
-                (title_phrases, title_terms),
-                Document {
-                    title,
-                    url,
-                    summary,
-                },
-            ));
+            matches.push(((title_phrases, title_terms), document));
         }
     }
 
     matches.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
     Ok(matches.into_iter().map(|(_, document)| document).collect())
+}
+
+pub fn suggest(prefix: &str) -> Vec<&'static str> {
+    let prefix = prefix.trim();
+    if prefix.chars().count() > 80
+        || prefix
+            .chars()
+            .filter(|character| character.is_alphanumeric())
+            .take(2)
+            .count()
+            < 2
+        || prefix.contains('"')
+    {
+        return Vec::new();
+    }
+
+    let prefix = prefix.to_lowercase();
+    let prefix_words: Vec<_> = words(&prefix).collect();
+    let (last, complete) = prefix_words.split_last().expect("prefix contains words");
+    let mut seen = HashSet::new();
+    let mut matches = Vec::new();
+    for document in seed_documents() {
+        let title = document.title.to_lowercase();
+        let title_words: Vec<_> = words(&title).collect();
+        let rank = if title.starts_with(&prefix) {
+            0
+        } else if title_words.windows(prefix_words.len()).any(|window| {
+            window[..complete.len()] == *complete && window[complete.len()].starts_with(last)
+        }) {
+            1
+        } else {
+            continue;
+        };
+        if seen.insert(title) {
+            matches.push((rank, document.title));
+        }
+    }
+    matches.sort_unstable();
+    matches
+        .into_iter()
+        .take(5)
+        .map(|(_, title)| title)
+        .collect()
+}
+
+fn seed_documents() -> impl Iterator<Item = Document<'static>> {
+    include_str!("../data/documents.tsv")
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.splitn(3, '\t');
+            Some(Document {
+                url: fields.next()?,
+                title: fields.next()?,
+                summary: fields.next()?,
+            })
+        })
 }
 
 fn contains_phrase(words: &[&str], phrase: &[&str]) -> bool {
@@ -128,5 +176,22 @@ mod tests {
     fn invalid_phrases_return_editable_errors() {
         assert!(find(r#"rust "programming"#).is_err());
         assert!(find(r#"rust "..." "#).is_err());
+    }
+
+    #[test]
+    fn suggestions_rank_title_prefixes_and_deduplicate_seed_titles() {
+        assert_eq!(suggest("NASA"), ["NASA", "NASA Universe"]);
+        assert_eq!(
+            suggest(" RuSt "),
+            ["Learn Rust", "The Rust Programming Language"]
+        );
+        assert_eq!(suggest("qué"), ["Québec City"]);
+        assert_eq!(
+            suggest("web-access"),
+            ["Introduction to Web Accessibility", "MDN Web Accessibility"]
+        );
+        assert!(suggest("x").is_empty());
+        assert!(suggest("\"rust").is_empty());
+        assert!(suggest(&"a".repeat(81)).is_empty());
     }
 }

@@ -4,7 +4,7 @@ mod search;
 use std::{env, error::Error, io, net::SocketAddr};
 
 use axum::{
-    Router,
+    Json, Router,
     extract::RawQuery,
     http::{StatusCode, header},
     response::{IntoResponse, Redirect, Response},
@@ -15,6 +15,7 @@ fn app() -> Router {
     Router::new()
         .route("/", get(|| async { pages::home("", None) }))
         .route("/search", get(search))
+        .route("/suggest", get(suggest))
         .route("/help", get(|| async { pages::help() }))
         .route("/about", get(|| async { pages::about() }))
         .route(
@@ -37,11 +38,23 @@ fn app() -> Router {
         )
 }
 
+fn query_parameter(raw_query: &str) -> std::borrow::Cow<'_, str> {
+    form_urlencoded::parse(raw_query.as_bytes())
+        .find_map(|(key, value)| (key == "q").then_some(value))
+        .unwrap_or_default()
+}
+
+async fn suggest(RawQuery(raw_query): RawQuery) -> impl IntoResponse {
+    let query = query_parameter(raw_query.as_deref().unwrap_or_default());
+    (
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(search::suggest(&query)),
+    )
+}
+
 async fn search(RawQuery(raw_query): RawQuery) -> Response {
     let raw_query = raw_query.as_deref().unwrap_or_default();
-    let query = form_urlencoded::parse(raw_query.as_bytes())
-        .find_map(|(key, value)| (key == "q").then_some(value))
-        .unwrap_or_default();
+    let query = query_parameter(raw_query);
     let query = query.trim();
     if query.is_empty() {
         return (

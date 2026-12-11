@@ -27,6 +27,27 @@ h1 { font-family: Georgia, serif; font-weight: 500; margin: 0; line-height: .98;
 .home h1 { font-size: clamp(3.5rem, 8vw, 7rem); }
 h1 em { color: var(--green); font-weight: inherit; }
 .intro { margin: 1.6rem 0 2rem; color: var(--muted); }
+.search-field { position: relative; }
+.suggestions {
+    position: absolute;
+    z-index: 1;
+    inset: calc(100% + .35rem) 0 auto;
+    margin: 0;
+    padding: .35rem;
+    list-style: none;
+    background: #fffef8;
+    border: 1px solid #a5ac98;
+    border-radius: .75rem;
+    box-shadow: 0 .5rem 1.2rem #171d1326;
+}
+.suggestions li {
+    padding: .65rem .7rem;
+    border-radius: .4rem;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+.suggestions li:hover,
+.suggestions [aria-selected="true"] { background: var(--accent); color: var(--ink); }
 .search-box { display: flex; align-items: center; gap: .4rem; padding: .4rem; border: 1px solid #a5ac98; border-radius: .85rem; background: #fffef8; }
 .search-box:focus-within { border-color: var(--green); }
 .search-box input { width: 100%; min-width: 0; flex: 1; padding: .65rem; border: 0; border-radius: .4rem; background: transparent; color: var(--ink); }
